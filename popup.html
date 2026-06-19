@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Deus AI Limits</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="title-group">
+        <img class="app-logo" src="icons/icon32.png" alt="" />
+        <div>
+          <div class="eyebrow">Deus monitor</div>
+          <h1 data-i18n="title">Залишок лімітів</h1>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="lang" class="lang-button" title="Language">UK</button>
+        <button id="theme" class="icon-button theme-button" title="Theme">◐</button>
+        <button id="refresh" class="icon-button" title="Оновити">↻</button>
+      </div>
+    </header>
+
+    <section id="state" class="state loading">
+      <div class="spinner"></div>
+      <div>
+        <strong data-i18n="loadingTitle">Оновлюю</strong>
+        <span></span>
+      </div>
+    </section>
+
+    <section id="cards" class="cards" hidden></section>
+
+    <footer class="footer">
+      <span id="footerText"></span>
+    </footer>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "deus-ai-limits",
+  "version": "0.17.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke": "node scripts/smoke-check.mjs"
+  }
+}
