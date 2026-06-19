@@ -1,16 +1,62 @@
-# Deus AI Limits
+# Deus AI Limits Extension
 
-Chrome extension popup for Codex and Claude usage limits.
+A lightweight Chrome extension popup for monitoring signed-in Codex and Claude usage limits from the browser toolbar.
+
+It is built for people who switch between AI coding/chat tools and want a fast local view of remaining session and weekly limits without keeping full usage pages open.
 
 ## Features
 
-- Direct background refresh from usage endpoints.
-- No usage tabs required.
-- Codex 5-hour and weekly limits.
-- Claude session and weekly limits.
-- Claude display toggle: `left` or `used`.
-- Dark / light / system theme toggle.
-- Provider header click opens the full official usage page.
+- Codex limits from the signed-in ChatGPT/Codex browser session.
+- Claude limits from the signed-in Claude browser session.
+- Direct browser-side API refresh.
+- No external backend.
+- No analytics.
+- No token or cookie persistence.
+- Dark, light, and system themes.
+- Claude display mode:
+  - `left` — inverted remaining-limit view.
+  - `used` — Claude-style usage view.
+- Clickable provider headers:
+  - Codex opens the full Codex analytics page.
+  - Claude opens the full Claude usage/settings page.
+- Safe Claude organization setup:
+  - autodiscovery first;
+  - manual Options fallback when needed.
+
+## Install locally
+
+1. Download or clone this repository.
+2. Open `chrome://extensions/`.
+3. Enable **Developer mode**.
+4. Click **Load unpacked**.
+5. Select the repository folder.
+6. Pin **Deus AI Limits** in the Chrome toolbar.
+
+You must be signed into ChatGPT/Codex and Claude in the same Chrome profile.
+
+## Package
+
+Create a Chrome-ready ZIP:
+
+```bash
+python3 scripts/package-extension.py
+```
+
+The package is written to `dist/`.
+
+## Development
+
+Run the smoke check:
+
+```bash
+npm run smoke
+```
+
+Build the distributable ZIP:
+
+```bash
+npm run package
+```
 
 ## Permissions
 
@@ -24,41 +70,42 @@ Chrome extension popup for Codex and Claude usage limits.
 }
 ```
 
-The extension uses host permissions only to request the same authenticated usage endpoints that the official pages use.
+Why they are needed:
 
-## Claude organization setup
+- `storage` stores local UI preferences such as theme, language, Claude display mode, and optional Claude organization override.
+- `chatgpt.com` is used to fetch Codex usage data from the current signed-in browser session.
+- `claude.ai` is used to discover the Claude organization and fetch Claude usage data from the current signed-in browser session.
 
-The extension tries to discover your Claude organization ID automatically.
+## Privacy model
 
-If that fails:
+The extension does not run a server and does not send usage data to third-party infrastructure.
 
-1. Open the extension options page.
-2. Paste either your Claude organization UUID or the full Claude `/usage` request URL from DevTools Network.
-3. Save.
+Authentication cookies are managed by the browser. The ChatGPT access token, when available from the active browser session, is used only in memory by the extension service worker to call the Codex usage endpoint. It is not saved to extension storage.
 
-The organization ID is stored locally in Chrome extension storage. It is not a password, token, or cookie.
+See [`PRIVACY.md`](PRIVACY.md).
 
 ## Security model
 
-- No external server.
-- No analytics.
-- No remote code.
+- No remote code execution.
+- No analytics SDK.
+- No broad all-sites permission.
+- No DOM scraping.
 - No token/cookie persistence.
-- ChatGPT access token is requested from the local ChatGPT session endpoint and used only in memory for the Codex usage request.
-- Claude organization ID is stored locally only because Claude usage URLs are organization-scoped.
+- No bundled secrets.
 
-## Local install
+See [`SECURITY.md`](SECURITY.md).
 
-1. Open `chrome://extensions/`.
-2. Enable **Developer mode**.
-3. Click **Load unpacked**.
-4. Select this extension folder.
-5. Pin the extension.
+## Known limitations
 
-You must be logged in to ChatGPT/Codex and Claude in the same Chrome profile.
+- This is not an official OpenAI, ChatGPT, Codex, Anthropic, or Claude product.
+- Provider endpoints may change.
+- The extension depends on the user being signed into the provider websites in the same Chrome profile.
+- Claude organization autodiscovery may need manual Options fallback for some accounts.
 
-## Development check
+## Store readiness
 
-```bash
-npm run smoke
-```
+Chrome Web Store preparation notes are tracked in [`STORE-CHECKLIST.md`](STORE-CHECKLIST.md).
+
+## License
+
+MIT.

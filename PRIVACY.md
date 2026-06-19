@@ -1,20 +1,39 @@
-# Privacy
+# Privacy Policy
 
-Deus AI Limits does not collect, sell, transmit, or share user data with any third-party server.
+Deus AI Limits Extension is a local browser extension for viewing usage-limit information from signed-in ChatGPT/Codex and Claude sessions.
 
-The extension communicates only with:
+## Data handled by the extension
+
+The extension may read usage-limit data returned by:
 
 - `chatgpt.com`
 - `claude.ai`
 
-These requests are made from the user's browser session to fetch usage-limit information for display in the popup.
+This can include percentage usage/remaining values and reset times.
+
+## Data not collected
+
+The extension does not collect, sell, share, or transmit user data to any third-party server controlled by this project.
+
+The extension does not include analytics, telemetry, advertising, tracking pixels, or remote logging.
+
+## Authentication data
+
+The extension uses the browser's existing signed-in sessions for ChatGPT/Codex and Claude.
+
+Authentication cookies are managed by Chrome and are not copied into extension storage.
+
+When ChatGPT exposes a session access token to the signed-in browser session, the extension may use that token in memory inside the background service worker to request Codex usage data. The token is not persisted.
 
 ## Local storage
 
-The extension may store:
+The extension uses Chrome extension storage and `localStorage` for local preferences only, such as:
 
-- UI preferences: language, theme, Claude left/used mode.
-- Last usage snapshot for popup continuity.
-- Claude organization ID if autodiscovery succeeds or the user saves it manually.
+- theme;
+- language;
+- Claude display mode;
+- optional Claude organization override.
 
-The extension does not store cookies, passwords, authorization headers, ChatGPT access tokens, or Claude session tokens.
+## Contact
+
+Open an issue in the GitHub repository for privacy-related questions or removal requests.

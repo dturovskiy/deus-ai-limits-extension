@@ -1,15 +1,24 @@
-# Security
+# Security Policy
 
-## Data handling
+## Supported versions
 
-- No remote code execution.
-- No `eval`.
-- No external analytics.
-- No external backend.
-- No token persistence.
+Only the latest `main` branch and latest GitHub release are actively maintained.
 
-ChatGPT access tokens, when needed for Codex usage, are used only in memory by the background service worker.
+## Security model
 
-## Reporting issues
+Deus AI Limits Extension is designed to be local-first:
 
-Open a GitHub issue with reproduction steps. Do not include cookies, authorization headers, session tokens, or raw browser profile data.
+- no external project backend;
+- no analytics;
+- no remote code execution;
+- no broad all-sites permission;
+- no token or cookie persistence;
+- no bundled credentials.
+
+## Reporting a vulnerability
+
+Please report security issues privately when possible. If private reporting is unavailable, open a GitHub issue with minimal reproduction details and do not include cookies, tokens, session IDs, or screenshots containing secrets.
+
+## Sensitive data handling
+
+Never paste provider cookies, authorization headers, session tokens, or raw account identifiers into GitHub issues.

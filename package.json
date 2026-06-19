@@ -1,9 +1,29 @@
 {
-  "name": "deus-ai-limits",
+  "name": "deus-ai-limits-extension",
   "version": "0.17.0",
   "private": true,
   "type": "module",
+  "description": "Chrome extension popup for Codex and Claude usage limits.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dturovskiy/deus-ai-limits-extension.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dturovskiy/deus-ai-limits-extension/issues"
+  },
+  "homepage": "https://github.com/dturovskiy/deus-ai-limits-extension#readme",
+  "keywords": [
+    "chrome-extension",
+    "browser-extension",
+    "manifest-v3",
+    "codex",
+    "claude",
+    "ai-tools",
+    "usage-limits"
+  ],
   "scripts": {
-    "smoke": "node scripts/smoke-check.mjs"
+    "smoke": "node scripts/smoke-check.mjs",
+    "package": "python3 scripts/package-extension.py"
   }
 }
