@@ -23,6 +23,12 @@ It is built for people who switch between AI coding/chat tools and want a fast l
   - autodiscovery first;
   - manual Options fallback when needed.
 
+## Screenshots
+
+| Light theme | Dark theme |
+| --- | --- |
+| <img src="docs/screenshots/deus-ai-limits-light.png" width="320" alt="Deus AI Limits Extension light theme popup" /> | <img src="docs/screenshots/deus-ai-limits-dark.png" width="320" alt="Deus AI Limits Extension dark theme popup" /> |
+
 ## Install locally
 
 1. Download or clone this repository.

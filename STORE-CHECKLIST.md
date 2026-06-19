@@ -13,7 +13,7 @@
 
 ## Before submission
 
-- Prepare 128x128 icon and promotional screenshots.
+- Prepare Chrome Web Store upload images from `docs/screenshots/deus-ai-limits-light.png` and `docs/screenshots/deus-ai-limits-dark.png`.
 - Fill Chrome Web Store privacy fields.
 - Add a public privacy policy URL.
 - Use unlisted visibility for the first review if preferred.
@@ -30,3 +30,10 @@ Deus AI Limits is a lightweight browser-side toolbar popup for checking Codex an
 It runs locally in Chrome, does not use an external backend, and does not send usage data to third-party servers controlled by this project.
 
 This is not an official OpenAI, ChatGPT, Codex, Anthropic, or Claude product.
+
+## Screenshot sources
+
+- `docs/screenshots/deus-ai-limits-light.png`
+- `docs/screenshots/deus-ai-limits-dark.png`
+
+These are README/source screenshots. Export final Chrome Web Store upload dimensions separately during Store submission.

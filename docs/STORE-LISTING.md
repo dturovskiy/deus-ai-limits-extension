@@ -35,3 +35,13 @@ This is not an official OpenAI, ChatGPT, Codex, Anthropic, or Claude product.
 3. Install the unpacked extension.
 4. Open the toolbar popup.
 5. If Claude does not autodiscover the organization, open Options and enter a Claude organization UUID or full Claude `/usage` endpoint.
+
+## Screenshot assets
+
+Repository screenshots:
+
+- `docs/screenshots/deus-ai-limits-light.png` - light theme popup.
+- `docs/screenshots/deus-ai-limits-dark.png` - dark theme popup.
+
+Use these as source screenshots for GitHub and Store materials. Chrome Web Store upload assets can be exported/resized from these source images when preparing the final listing.
+
