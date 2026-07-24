@@ -23,8 +23,11 @@ body {
 .eyebrow { color: #98a2b3; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; font-weight: 800; }
 h1 { margin: 0; font-size: 28px; letter-spacing: -.04em; }
 .muted { color: #b7c0ce; margin: 0 0 18px; }
+.setting-section + .setting-section { margin-top: 22px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.10); }
+.help { color: #98a2b3; margin: 8px 0 0; font-size: 12px; }
 label { display: block; font-weight: 750; margin-bottom: 8px; }
-input {
+input,
+select {
   width: 100%;
   border: 1px solid rgba(255,255,255,.14);
   border-radius: 12px;
@@ -33,6 +36,7 @@ input {
   padding: 12px 13px;
   font: inherit;
 }
+select { cursor: pointer; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 button {
   border: 1px solid rgba(255,255,255,.14);
@@ -54,6 +58,7 @@ pre {
 @media (prefers-color-scheme: light) {
   body { background: #f5f7fb; color: #0b1220; }
   .card { background: rgba(255,255,255,.96); border-color: rgba(15,23,42,.12); box-shadow: 0 24px 80px rgba(15,23,42,.12); }
-  .muted, pre { color: #667085; }
-  input, button { border-color: rgba(15,23,42,.13); background: rgba(15,23,42,.04); }
+  .muted, .help, pre { color: #667085; }
+  .setting-section + .setting-section { border-top-color: rgba(15,23,42,.10); }
+  input, select, button { border-color: rgba(15,23,42,.13); background: rgba(15,23,42,.04); }
 }

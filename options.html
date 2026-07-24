@@ -17,16 +17,28 @@
         </div>
       </div>
 
-      <p class="muted">Claude usage requires your Claude organization ID. Autodiscovery is attempted automatically. If it fails, paste the ID or full usage URL here.</p>
+      <section class="setting-section">
+        <label for="codexMapping">Codex window mapping</label>
+        <select id="codexMapping">
+          <option value="auto">Auto — detect by duration</option>
+          <option value="primary_5h">Standard — primary is 5 hours</option>
+          <option value="primary_weekly">Swapped — primary is weekly</option>
+        </select>
+        <p class="help">Auto is recommended. Manual modes override API window ordering when duration metadata is unavailable or unreliable.</p>
+      </section>
 
-      <label for="claudeOrg">Claude organization ID or usage URL</label>
-      <input id="claudeOrg" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
+      <section class="setting-section">
+        <p class="muted">Claude usage requires your Claude organization ID. Autodiscovery is attempted automatically. If it fails, paste the ID or full usage URL here.</p>
 
-      <div class="actions">
-        <button id="discover">Autodiscover</button>
-        <button id="save" class="primary">Save</button>
-        <button id="clear">Clear</button>
-      </div>
+        <label for="claudeOrg">Claude organization ID or usage URL</label>
+        <input id="claudeOrg" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
+
+        <div class="actions">
+          <button id="discover">Autodiscover</button>
+          <button id="save" class="primary">Save</button>
+          <button id="clear">Clear</button>
+        </div>
+      </section>
 
       <pre id="status" aria-live="polite"></pre>
     </section>

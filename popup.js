@@ -24,7 +24,12 @@ const I18N = {
     week: 'Тиждень',
     fiveHour: '5 годин',
     fail: 'Не вдалося зчитати usage. Перевір логін.',
-    open: 'Відкрити'
+    open: 'Відкрити',
+    codexMissing: 'Ліміт відсутній у відповіді API.',
+    codexDuration: 'Тип window визначено автоматично за тривалістю.',
+    codexManualHint: 'Застосовано ручний mapping з Options.',
+    codexLegacy: 'Застосовано legacy fallback через відсутню тривалість.',
+    codexUnknown: 'Тип window не вдалося безпечно визначити.'
   },
   en: {
     title: 'Limits left',
@@ -39,7 +44,12 @@ const I18N = {
     week: 'Week',
     fiveHour: '5 hours',
     fail: 'Could not read usage. Check login.',
-    open: 'Open'
+    open: 'Open',
+    codexMissing: 'Limit is absent from the API response.',
+    codexDuration: 'Window type was detected automatically from duration.',
+    codexManualHint: 'Manual mapping from Options was applied.',
+    codexLegacy: 'Legacy fallback was used because duration was unavailable.',
+    codexUnknown: 'Window type could not be determined safely.'
   }
 };
 
@@ -162,7 +172,7 @@ function renderProvider(result, provider) {
 
   const tools = renderCardTools(result, provider);
 
-  if (!result || !result.ok || !result.data?.ok) {
+  if (!result || !result.ok || !result.data || (provider === 'claude' && !result.data.ok)) {
     const message = result?.error?.message || t('fail');
     return `
       <article class="card ${provider}">
@@ -175,8 +185,11 @@ function renderProvider(result, provider) {
   }
 
   const limits = result.data.limits || [];
-  const limitHtml = limits.length
-    ? limits.map((limit) => renderLimit(limit, provider)).join('')
+  const visibleLimits = provider === 'codex'
+    ? limits.filter((limit) => !(limit.id === 'codex_5h' && limit.availability === 'missing'))
+    : limits;
+  const limitHtml = visibleLimits.length
+    ? visibleLimits.map((limit) => renderLimit(limit, provider)).join('')
     : '<div class="empty">—</div>';
 
   return `
@@ -191,7 +204,7 @@ function renderProvider(result, provider) {
 
 function renderCardTools(result, provider) {
   const updated = `<div class="updated">${formatShortTime(result?.capturedAt || result?.data?.capturedAt)}</div>`;
-  if (provider !== 'claude') return `<div class="card-tools">${updated}</div>`;
+  if (provider === 'codex') return `<div class="card-tools">${updated}</div>`;
 
   const modeLabel = claudeMode === 'left' ? t('left') : t('used');
   return `
@@ -222,6 +235,7 @@ function renderLimit(limit, provider) {
     : t('left');
 
   const label = localizedLimitLabel(limit);
+  const tooltip = provider === 'codex' ? codexLimitTooltip(limit) : '';
   const percent = value == null ? '—' : `${round(value)}%`;
   const barWidth = value == null ? 0 : Math.max(0, Math.min(100, value));
 
@@ -230,7 +244,7 @@ function renderLimit(limit, provider) {
   const exactReset = limit.resetAt ? formatDateTime(limit.resetAt) : resetText;
 
   return `
-    <section class="limit" data-reset-at="${escapeAttr(limit.resetAt || '')}">
+    <section class="limit" data-reset-at="${escapeAttr(limit.resetAt || '')}" title="${escapeAttr(tooltip)}">
       <div class="limit-top">
         <div class="limit-label">${escapeHtml(label)}</div>
         <div class="left-wrap"><div class="left-big">${percent}</div><div class="left-caption">${caption}</div></div>
@@ -241,6 +255,14 @@ function renderLimit(limit, provider) {
         <span>${t('time')}: <b class="countdown">${escapeHtml(countdown)}</b></span>
       </div>
     </section>`;
+}
+
+function codexLimitTooltip(limit) {
+  if (limit.availability === 'missing') return t('codexMissing');
+  if (limit.classificationConfidence === 'duration') return t('codexDuration');
+  if (limit.classificationConfidence === 'manual') return t('codexManualHint');
+  if (limit.classificationConfidence === 'legacy') return t('codexLegacy');
+  return t('codexUnknown');
 }
 
 function localizedLimitLabel(limit) {

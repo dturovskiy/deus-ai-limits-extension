@@ -1,5 +1,7 @@
 const CODEX_SESSION_URL = 'https://chatgpt.com/api/auth/session';
 const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
+const CODEX_WINDOW_MAPPING_STORAGE_KEY = 'codexWindowMappingMode';
+const CODEX_WINDOW_MAPPING_MODES = new Set(['auto', 'primary_5h', 'primary_weekly']);
 const CLAUDE_ORG_STORAGE_KEY = 'claudeOrganizationId';
 const CLAUDE_DISCOVERY_URLS = [
   'https://claude.ai/api/organizations',
@@ -37,7 +39,7 @@ async function refreshAll() {
   const results = await Promise.all([refreshCodex(), refreshClaude()]);
 
   const snapshot = {
-    schemaVersion: 17,
+    schemaVersion: 18,
     source: 'direct-usage-api',
     startedAt,
     capturedAt: new Date().toISOString(),
@@ -50,9 +52,15 @@ async function refreshAll() {
 
 async function refreshCodex() {
   try {
-    const json = await fetchCodexUsage();
-    const limits = parseCodexLimits(json);
-    return makeProviderResult('codex', 'Codex', limits);
+    const [json, stored] = await Promise.all([
+      fetchCodexUsage(),
+      chrome.storage.local.get([CODEX_WINDOW_MAPPING_STORAGE_KEY])
+    ]);
+    const mappingMode = normalizeCodexWindowMappingMode(stored?.[CODEX_WINDOW_MAPPING_STORAGE_KEY]);
+    const parsed = parseCodexLimits(json, mappingMode);
+    return makeProviderResult('codex', 'Codex', parsed.limits, {
+      codexWindowMapping: parsed.metadata
+    });
   } catch (error) {
     return makeProviderError('codex', 'Codex', error);
   }
@@ -211,7 +219,7 @@ async function fetchJson(url, options = {}) {
   return response.json();
 }
 
-function makeProviderResult(provider, providerName, limits) {
+function makeProviderResult(provider, providerName, limits, metadata = {}) {
   return {
     provider,
     providerName,
@@ -221,7 +229,8 @@ function makeProviderResult(provider, providerName, limits) {
       ok: limits.some((limit) => limit.ok),
       provider,
       capturedAt: new Date().toISOString(),
-      limits
+      limits,
+      ...metadata
     }
   };
 }
@@ -236,27 +245,231 @@ function makeProviderError(provider, providerName, error) {
   };
 }
 
-function parseCodexLimits(json) {
+function parseCodexLimits(json, requestedMappingMode = 'auto') {
   const rate = json?.rate_limit || {};
-  const primary = rate.primary_window || {};
-  const secondary = rate.secondary_window || {};
+  const mappingMode = normalizeCodexWindowMappingMode(requestedMappingMode);
+  const windows = [
+    makeCodexWindowDescriptor('primary', rate.primary_window),
+    makeCodexWindowDescriptor('secondary', rate.secondary_window)
+  ].filter((window) => window.present);
+  const assignments = { five_hour: null, weekly: null };
 
-  return [
-    makeLimit({
-      id: 'codex_5h',
-      label: '5-hour limit',
-      usedPercent: numberOrNull(primary.used_percent),
-      resetAt: parseUnixOrRelative(primary.reset_at, primary.reset_after_seconds),
-      source: 'codex.primary_window'
-    }),
-    makeLimit({
-      id: 'codex_weekly',
-      label: 'Weekly limit',
-      usedPercent: numberOrNull(secondary.used_percent),
-      resetAt: parseUnixOrRelative(secondary.reset_at, secondary.reset_after_seconds),
-      source: 'codex.secondary_window'
-    })
+  if (mappingMode === 'auto') {
+    for (const window of windows) {
+      if (window.detectedClassification === 'unknown') continue;
+      window.classification = window.detectedClassification;
+      window.classificationConfidence = 'duration';
+      if (!assignments[window.classification]) {
+        assignments[window.classification] = window;
+        window.assignedLimitId = codexLimitIdForClassification(window.classification);
+      }
+    }
+
+    // When exactly one window is identified by duration and the other has no
+    // duration metadata at all, infer the complementary canonical window.
+    if (windows.length === 2) {
+      const durationAssigned = windows.filter(
+        (window) => window.classificationConfidence === 'duration' && window.assignedLimitId
+      );
+      const unknownWithoutDuration = windows.filter(
+        (window) => window.classification === 'unknown' && window.durationSeconds == null
+      );
+
+      if (durationAssigned.length === 1 && unknownWithoutDuration.length === 1) {
+        const knownClassification = durationAssigned[0].classification;
+        const inferredClassification = knownClassification === 'five_hour' ? 'weekly' : 'five_hour';
+        const inferredWindow = unknownWithoutDuration[0];
+
+        if (!assignments[inferredClassification]) {
+          inferredWindow.classification = inferredClassification;
+          inferredWindow.classificationConfidence = 'legacy';
+          inferredWindow.assignedLimitId = codexLimitIdForClassification(inferredClassification);
+          assignments[inferredClassification] = inferredWindow;
+        }
+      }
+
+      // Use the historical role mapping only for windows with no duration
+      // metadata, and never overwrite a duration-based assignment.
+      for (const window of windows) {
+        if (window.classification !== 'unknown' || window.durationSeconds != null) continue;
+        const legacyClassification = window.windowRole === 'primary' ? 'five_hour' : 'weekly';
+        if (assignments[legacyClassification]) continue;
+        window.classification = legacyClassification;
+        window.classificationConfidence = 'legacy';
+        window.assignedLimitId = codexLimitIdForClassification(legacyClassification);
+        assignments[legacyClassification] = window;
+      }
+    }
+  } else {
+    for (const window of windows) {
+      const classification = mappingMode === 'primary_5h'
+        ? (window.windowRole === 'primary' ? 'five_hour' : 'weekly')
+        : (window.windowRole === 'primary' ? 'weekly' : 'five_hour');
+      window.classification = classification;
+      window.classificationConfidence = 'manual';
+      window.assignedLimitId = codexLimitIdForClassification(classification);
+      if (!assignments[classification]) assignments[classification] = window;
+    }
+  }
+
+  const limits = [
+    makeCodexLimit('five_hour', assignments.five_hour, mappingMode),
+    makeCodexLimit('weekly', assignments.weekly, mappingMode)
   ];
+  const confidences = windows
+    .filter((window) => window.assignedLimitId)
+    .map((window) => window.classificationConfidence);
+
+  return {
+    limits,
+    metadata: {
+      mode: mappingMode,
+      strategy: summarizeCodexMappingStrategy(confidences),
+      windows: windows.map(({ raw, present, ...metadata }) => metadata),
+      unassignedWindowCount: windows.filter((window) => !window.assignedLimitId).length
+    }
+  };
+}
+
+function normalizeCodexWindowMappingMode(value) {
+  return CODEX_WINDOW_MAPPING_MODES.has(value) ? value : 'auto';
+}
+
+function makeCodexWindowDescriptor(windowRole, rawWindow) {
+  const raw = rawWindow && typeof rawWindow === 'object' ? rawWindow : {};
+  const duration = readCodexWindowDuration(raw);
+  return {
+    windowRole,
+    raw,
+    present: Object.keys(raw).length > 0,
+    durationSeconds: duration.seconds,
+    durationField: duration.field,
+    detectedClassification: classifyCodexWindowDuration(duration.seconds),
+    classification: 'unknown',
+    classificationConfidence: 'unknown',
+    assignedLimitId: null,
+    source: `codex.${windowRole}_window`
+  };
+}
+
+function readCodexWindowDuration(window) {
+  const multipliers = {
+    limitwindowseconds: 1,
+    limitwindowdurationseconds: 1,
+    windowdurationseconds: 1,
+    windowsizeseconds: 1,
+    windowlengthseconds: 1,
+    windowseconds: 1,
+    durationseconds: 1,
+    limitwindowmins: 60,
+    limitwindowminutes: 60,
+    limitwindowdurationmins: 60,
+    limitwindowdurationminutes: 60,
+    windowdurationmins: 60,
+    windowdurationminutes: 60,
+    windowsizemins: 60,
+    windowsizeminutes: 60,
+    windowlengthmins: 60,
+    windowlengthminutes: 60,
+    windowmins: 60,
+    windowminutes: 60,
+    durationmins: 60,
+    durationminutes: 60,
+    limitwindowhours: 3600,
+    limitwindowdurationhours: 3600,
+    windowdurationhours: 3600,
+    windowsizehours: 3600,
+    windowlengthhours: 3600,
+    windowhours: 3600,
+    durationhours: 3600,
+    limitwindowdays: 86400,
+    limitwindowdurationdays: 86400,
+    windowdurationdays: 86400,
+    windowsizedays: 86400,
+    windowlengthdays: 86400,
+    windowdays: 86400,
+    durationdays: 86400
+  };
+  const candidates = [];
+
+  function visit(node, path = '', depth = 0) {
+    if (!node || typeof node !== 'object' || depth > 3) return;
+    for (const [key, value] of Object.entries(node)) {
+      const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const fieldPath = path ? `${path}.${key}` : key;
+      const multiplier = multipliers[normalizedKey];
+      if (multiplier) {
+        const numeric = numberOrNull(value);
+        if (numeric != null && numeric > 0) {
+          candidates.push({ seconds: numeric * multiplier, field: fieldPath, depth });
+        }
+      }
+      if (value && typeof value === 'object') visit(value, fieldPath, depth + 1);
+    }
+  }
+
+  visit(window);
+  candidates.sort((a, b) => a.depth - b.depth);
+  return candidates[0] || { seconds: null, field: null };
+}
+
+function classifyCodexWindowDuration(durationSeconds) {
+  const seconds = numberOrNull(durationSeconds);
+  if (seconds == null) return 'unknown';
+  if (seconds >= 4 * 3600 && seconds <= 6 * 3600) return 'five_hour';
+  if (seconds >= 6 * 86400 && seconds <= 8 * 86400) return 'weekly';
+  return 'unknown';
+}
+
+function codexLimitIdForClassification(classification) {
+  return classification === 'five_hour' ? 'codex_5h' : 'codex_weekly';
+}
+
+function makeCodexLimit(classification, window, mappingMode) {
+  const isFiveHour = classification === 'five_hour';
+  const id = isFiveHour ? 'codex_5h' : 'codex_weekly';
+  const label = isFiveHour ? '5-hour limit' : 'Weekly limit';
+
+  if (!window) {
+    return makeLimit({
+      id,
+      label,
+      usedPercent: null,
+      resetAt: null,
+      source: `codex.missing.${classification}`,
+      availability: 'missing',
+      windowRole: null,
+      durationSeconds: null,
+      durationField: null,
+      classification,
+      classificationConfidence: 'unknown',
+      mappingMode
+    });
+  }
+
+  return makeLimit({
+    id,
+    label,
+    usedPercent: numberOrNull(window.raw.used_percent),
+    resetAt: parseUnixOrRelative(window.raw.reset_at, window.raw.reset_after_seconds),
+    source: window.source,
+    availability: 'present',
+    windowRole: window.windowRole,
+    durationSeconds: window.durationSeconds,
+    durationField: window.durationField,
+    classification,
+    classificationConfidence: window.classificationConfidence,
+    mappingMode
+  });
+}
+
+function summarizeCodexMappingStrategy(confidences) {
+  const unique = new Set(confidences);
+  if (unique.has('manual')) return 'manual';
+  if (unique.has('duration') && unique.has('legacy')) return 'mixed';
+  if (unique.has('duration')) return 'duration';
+  if (unique.has('legacy')) return 'legacy';
+  return 'unknown';
 }
 
 function parseClaudeLimits(json) {
@@ -299,7 +512,7 @@ function findClaudeLimit(json, kind, directObject) {
   };
 }
 
-function makeLimit({ id, label, usedPercent, resetAt, source }) {
+function makeLimit({ id, label, usedPercent, resetAt, source, ...metadata }) {
   const used = clampPercent(usedPercent);
   const remaining = used == null ? null : clampPercent(100 - used);
 
@@ -313,7 +526,8 @@ function makeLimit({ id, label, usedPercent, resetAt, source }) {
     resetRaw: resetAt || null,
     resetAt: resetAt || null,
     resetConfidence: resetAt ? 'api' : 'none',
-    source
+    source,
+    ...metadata
   };
 }
 

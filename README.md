@@ -7,6 +7,8 @@ It is built for people who switch between AI coding/chat tools and want a fast l
 ## Features
 
 - Codex limits from the signed-in ChatGPT/Codex browser session.
+- Automatic Codex window detection by duration; the 5-hour row is hidden when OpenAI does not return that limit and reappears automatically when available.
+- Manual Codex mapping override in Options: Auto, Standard, or Swapped.
 - Claude limits from the signed-in Claude browser session.
 - Direct browser-side API refresh.
 - No external backend.
@@ -78,7 +80,7 @@ npm run package
 
 Why they are needed:
 
-- `storage` stores local UI preferences such as theme, language, Claude display mode, and optional Claude organization override.
+- `storage` stores local UI preferences such as theme, language, Claude display mode, Codex window mapping mode, and optional Claude organization override.
 - `chatgpt.com` is used to fetch Codex usage data from the current signed-in browser session.
 - `claude.ai` is used to discover the Claude organization and fetch Claude usage data from the current signed-in browser session.
 

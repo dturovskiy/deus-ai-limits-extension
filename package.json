@@ -1,7 +1,8 @@
 {
   "name": "deus-ai-limits-extension",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "private": true,
+  "packageManager": "npm@10.8.2",
   "type": "module",
   "description": "Chrome extension popup for Codex and Claude usage limits.",
   "license": "MIT",
@@ -23,7 +24,9 @@
     "usage-limits"
   ],
   "scripts": {
+    "test": "npm run smoke",
     "smoke": "node scripts/smoke-check.mjs",
+    "build": "npm run package",
     "package": "python3 scripts/package-extension.py"
   }
 }
