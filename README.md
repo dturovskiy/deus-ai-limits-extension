@@ -114,6 +114,10 @@ See [`SECURITY.md`](SECURITY.md).
 
 Chrome Web Store preparation notes are tracked in [`STORE-CHECKLIST.md`](STORE-CHECKLIST.md).
 
+## Community
+
+For feedback, issues, ideas, and project discussion, join the [Deus Apps Discord](https://discord.gg/UvWVVqKnYm).
+
 ## License
 
 MIT.
