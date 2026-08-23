@@ -21,8 +21,8 @@ const test = (name, fn) => {
 const manifest = JSON.parse(read('manifest.json'));
 const packageJson = JSON.parse(read('package.json'));
 if (manifest.manifest_version !== 3) fail('manifest_version must be 3');
-if (manifest.version !== '0.18.0') fail('manifest version must be 0.18.0');
-if (packageJson.version !== '0.18.0') fail('package version must be 0.18.0');
+if (manifest.version !== '0.18.1') fail('manifest version must be 0.18.1');
+if (packageJson.version !== '0.18.1') fail('package version must be 0.18.1');
 if (JSON.stringify(manifest.permissions || []) !== JSON.stringify(['storage'])) fail('permissions must be exactly ["storage"]');
 for (const host of ['https://chatgpt.com/*', 'https://claude.ai/*']) {
   if (!manifest.host_permissions?.includes(host)) fail(`missing host permission ${host}`);
@@ -50,7 +50,7 @@ for (const rx of forbidden) {
 }
 
 if (!/api\/organizations\/\$\{encodeURIComponent\(organizationId\)\}\/usage/.test(read('background.js'))) fail('Claude usage URL must be built dynamically');
-if (!/schemaVersion:\s*18/.test(read('background.js'))) fail('snapshot schemaVersion must be 18');
+if (!/schemaVersion:\s*19/.test(read('background.js'))) fail('snapshot schemaVersion must be 19');
 if (!read('options.html').includes('codexMapping')) fail('Codex mapping select missing from options');
 if (!read('options.js').includes('codexWindowMappingMode')) fail('Codex mapping storage key missing from options');
 
@@ -235,9 +235,56 @@ test('explicit unknown duration is never inferred by legacy fallback', () => {
   assert.equal(parsed.metadata.unassignedWindowCount, 1);
 });
 
+test('Claude plan label is extracted only from explicit plan fields', () => {
+  backgroundContext.__claudePlanPayload = {
+    organization: {
+      uuid: '11111111-1111-4111-8111-111111111111',
+      subscription_plan: 'claude_pro'
+    }
+  };
+  assert.equal(vm.runInContext('extractClaudePlanLabel(__claudePlanPayload)', backgroundContext), 'Pro');
+  backgroundContext.__claudePlanPayload = { organization: { role: 'pro', tier: 'default' } };
+  assert.equal(vm.runInContext('extractClaudePlanLabel(__claudePlanPayload)', backgroundContext), null);
+});
+
+test('Claude Free label is accepted only when explicitly exposed', () => {
+  backgroundContext.__claudePlanPayload = { account: { plan_name: 'free' } };
+  assert.equal(vm.runInContext('extractClaudePlanLabel(__claudePlanPayload)', backgroundContext), 'Free');
+});
+
+test('Claude plan lookup is scoped to the matching organization', () => {
+  backgroundContext.__claudePlanPayload = {
+    user: { uuid: '22222222-2222-4222-8222-222222222222', plan_name: 'pro' },
+    organizations: [
+      { uuid: '11111111-1111-4111-8111-111111111111', subscription_plan: 'free' }
+    ]
+  };
+  backgroundContext.__claudeOrgId = '11111111-1111-4111-8111-111111111111';
+  assert.equal(
+    vm.runInContext('extractClaudePlanLabelForOrganization(__claudePlanPayload, __claudeOrgId)', backgroundContext),
+    'Free'
+  );
+});
+
+test('Claude usage 403/404 is treated as unavailable, not signed out', () => {
+  backgroundContext.__claudeError = {
+    status: 403,
+    url: 'https://claude.ai/api/organizations/11111111-1111-4111-8111-111111111111/usage'
+  };
+  assert.equal(vm.runInContext('isClaudeUsageUnavailableError(__claudeError)', backgroundContext), true);
+  backgroundContext.__claudeError = { status: 401, url: backgroundContext.__claudeError.url };
+  assert.equal(vm.runInContext('isClaudeUsageUnavailableError(__claudeError)', backgroundContext), false);
+});
+
 const popupSource = read('popup.js');
-if (!popupSource.includes("provider === 'claude' && !result.data.ok")) {
-  fail('Claude must still show an error when its parsed limits are unusable');
+if (popupSource.includes("provider === 'claude' && !result.data.ok")) {
+  fail('Claude missing usage must not be treated as a login error');
+}
+if (!popupSource.includes("getClaudeUsageState(result) === 'unavailable'")) {
+  fail('Claude unavailable usage state must render a neutral information state');
+}
+if (!popupSource.includes('hasClaudeNumericUsage(result)')) {
+  fail('Claude left/used toggle must be hidden without numeric usage');
 }
 if (popupSource.includes('mapping-badge')) {
   fail('Codex mapping badge must not be shown in the popup');

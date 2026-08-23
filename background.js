@@ -39,7 +39,7 @@ async function refreshAll() {
   const results = await Promise.all([refreshCodex(), refreshClaude()]);
 
   const snapshot = {
-    schemaVersion: 18,
+    schemaVersion: 19,
     source: 'direct-usage-api',
     startedAt,
     capturedAt: new Date().toISOString(),
@@ -107,24 +107,59 @@ async function fetchCodexUsage() {
 }
 
 async function refreshClaude() {
+  let context;
   try {
-    const organizationId = await getClaudeOrganizationId();
-    const usageUrl = makeClaudeUsageUrl(organizationId);
+    context = await getClaudeOrganizationContext();
+  } catch (error) {
+    if (error?.status === 401) error.kind = 'auth_required';
+    return makeProviderError('claude', 'Claude', error);
+  }
+
+  const usageUrl = makeClaudeUsageUrl(context.organizationId);
+  try {
     const json = await fetchJson(usageUrl, {
       credentials: 'include',
       headers: { 'accept': 'application/json' }
     });
     const limits = parseClaudeLimits(json);
-    return makeProviderResult('claude', 'Claude', limits);
+    const usageAvailable = limits.some((limit) => limit.ok);
+    let planLabel = extractClaudePlanLabel(json) || context.planLabel || null;
+
+    if (!usageAvailable) {
+      planLabel = await discoverClaudePlanLabelForOrganization(context.organizationId) || planLabel;
+    }
+
+    return makeProviderResult('claude', 'Claude', limits, {
+      claudeUsageState: usageAvailable ? 'available' : 'unavailable',
+      claudePlanLabel: planLabel,
+      claudeUsageReason: usageAvailable ? null : 'not_exposed'
+    });
   } catch (error) {
+    if (error?.status === 401) {
+      error.kind = 'auth_required';
+      return makeProviderError('claude', 'Claude', error);
+    }
+
+    if (isClaudeUsageUnavailableError(error)) {
+      const planLabel = context.planLabel || await discoverClaudePlanLabelForOrganization(context.organizationId);
+      return makeProviderResult('claude', 'Claude', [], {
+        claudeUsageState: 'unavailable',
+        claudePlanLabel: planLabel,
+        claudeUsageReason: `http_${error.status}`
+      });
+    }
+
+    error.kind = 'usage_error';
     return makeProviderError('claude', 'Claude', error);
   }
 }
 
-async function getClaudeOrganizationId() {
+async function getClaudeOrganizationContext() {
   const stored = await chrome.storage.local.get([CLAUDE_ORG_STORAGE_KEY]);
   const storedId = normalizeOrganizationId(stored?.[CLAUDE_ORG_STORAGE_KEY]);
-  if (storedId) return storedId;
+  if (storedId) {
+    return { organizationId: storedId, planLabel: null, sourceUrl: 'storage' };
+  }
 
   const discovered = await discoverClaudeOrganizationId();
   const organizationId = normalizeOrganizationId(discovered?.organizationId);
@@ -133,7 +168,16 @@ async function getClaudeOrganizationId() {
   }
 
   await chrome.storage.local.set({ [CLAUDE_ORG_STORAGE_KEY]: organizationId });
-  return organizationId;
+  return {
+    organizationId,
+    planLabel: normalizeClaudePlanLabel(discovered?.planLabel),
+    sourceUrl: discovered?.sourceUrl || null
+  };
+}
+
+async function getClaudeOrganizationId() {
+  const context = await getClaudeOrganizationContext();
+  return context.organizationId;
 }
 
 async function discoverClaudeOrganizationId() {
@@ -147,7 +191,7 @@ async function discoverClaudeOrganizationId() {
       });
       const organizationId = extractClaudeOrganizationId(json);
       if (organizationId) {
-        return { organizationId, sourceUrl: url };
+        return { organizationId, sourceUrl: url, planLabel: extractClaudePlanLabel(json) };
       }
       errors.push(`${url}: no organization id in response`);
     } catch (error) {
@@ -156,6 +200,24 @@ async function discoverClaudeOrganizationId() {
   }
 
   throw new Error(`Claude organization autodiscovery failed. ${errors.slice(0, 2).join(' | ')}`);
+}
+
+async function discoverClaudePlanLabelForOrganization(organizationId) {
+  const expectedId = normalizeOrganizationId(organizationId);
+  if (!expectedId) return null;
+
+  for (const url of CLAUDE_DISCOVERY_URLS) {
+    try {
+      const json = await fetchJson(url, {
+        credentials: 'include',
+        headers: { 'accept': 'application/json' }
+      });
+      const planLabel = extractClaudePlanLabelForOrganization(json, expectedId);
+      if (planLabel) return planLabel;
+    } catch (_) {}
+  }
+
+  return null;
 }
 
 function extractClaudeOrganizationId(value) {
@@ -193,8 +255,87 @@ function normalizeOrganizationId(value) {
   return match ? match[0].toLowerCase() : null;
 }
 
+function extractClaudePlanLabel(value) {
+  const planKeys = new Set([
+    'plan', 'planname', 'plantype', 'accountplan',
+    'subscriptionplan', 'subscriptiontype',
+    'billingplan', 'billingtype', 'ratelimittier'
+  ]);
+  let found = null;
+
+  function visit(node, depth = 0) {
+    if (found || !node || typeof node !== 'object' || depth > 5) return;
+    for (const [key, child] of Object.entries(node)) {
+      const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (planKeys.has(normalizedKey)) {
+        const label = normalizeClaudePlanLabel(child);
+        if (label) {
+          found = label;
+          return;
+        }
+      }
+      if (child && typeof child === 'object') visit(child, depth + 1);
+      if (found) return;
+    }
+  }
+
+  visit(value);
+  return found;
+}
+
+function normalizeClaudePlanLabel(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().toLowerCase().replace(/[_-]+/g, ' ');
+  if (!text) return null;
+  const plans = [
+    ['enterprise', 'Enterprise'],
+    ['team', 'Team'],
+    ['max', 'Max'],
+    ['pro', 'Pro'],
+    ['free', 'Free']
+  ];
+  for (const [token, label] of plans) {
+    const rx = new RegExp(`(^|[^a-z])${token}([^a-z]|$)`);
+    if (rx.test(text)) return label;
+  }
+  return null;
+}
+
+function extractClaudePlanLabelForOrganization(value, organizationId) {
+  const expectedId = normalizeOrganizationId(organizationId);
+  if (!expectedId) return null;
+  let found = null;
+
+  function visit(node, depth = 0) {
+    if (found || !node || typeof node !== 'object' || depth > 5) return;
+    if (!Array.isArray(node)) {
+      const nodeIds = [node.uuid, node.id, node.organization_id, node.organizationId]
+        .map(normalizeOrganizationId)
+        .filter(Boolean);
+      if (nodeIds.includes(expectedId)) {
+        found = extractClaudePlanLabel(node);
+        if (found) return;
+      }
+    }
+
+    for (const child of Object.values(node)) {
+      if (child && typeof child === 'object') visit(child, depth + 1);
+      if (found) return;
+    }
+  }
+
+  visit(value);
+  return found;
+}
+
 function makeClaudeUsageUrl(organizationId) {
   return `https://claude.ai/api/organizations/${encodeURIComponent(organizationId)}/usage`;
+}
+
+function isClaudeUsageUnavailableError(error) {
+  const status = Number(error?.status);
+  const url = String(error?.url || '');
+  return [403, 404].includes(status) && /\/api\/organizations\/[^/]+\/usage(?:$|[?#])/.test(url);
 }
 
 async function fetchJson(url, options = {}) {
@@ -568,6 +709,7 @@ function serializeError(error) {
   return {
     name: error?.name || 'Error',
     message: error?.message || String(error || 'Unknown error'),
-    status: error?.status || null
+    status: error?.status || null,
+    kind: error?.kind || null
   };
 }

@@ -24,6 +24,9 @@ const I18N = {
     week: 'Тиждень',
     fiveHour: '5 годин',
     fail: 'Не вдалося зчитати usage. Перевір логін.',
+    claudeAuthRequired: 'Сесія Claude недоступна. Увійдіть у Claude та оновіть.',
+    claudeUsageUnavailable: 'Детальні usage-ліміти зараз недоступні для цього акаунта.',
+    claudeUsageError: 'Не вдалося отримати usage Claude.',
     open: 'Відкрити',
     codexMissing: 'Ліміт відсутній у відповіді API.',
     codexDuration: 'Тип window визначено автоматично за тривалістю.',
@@ -44,6 +47,9 @@ const I18N = {
     week: 'Week',
     fiveHour: '5 hours',
     fail: 'Could not read usage. Check login.',
+    claudeAuthRequired: 'Claude session is unavailable. Sign in to Claude and refresh.',
+    claudeUsageUnavailable: 'Detailed usage limits are currently unavailable for this account.',
+    claudeUsageError: 'Could not retrieve Claude usage.',
     open: 'Open',
     codexMissing: 'Limit is absent from the API response.',
     codexDuration: 'Window type was detected automatically from duration.',
@@ -152,7 +158,7 @@ function renderSnapshot(snapshot) {
   const results = snapshot.results || [];
   const codex = results.find((item) => item.provider === 'codex');
   const claude = results.find((item) => item.provider === 'claude');
-  const allFresh = [codex, claude].every((r) => r && r.ok && r.data?.ok);
+  const allFresh = [codex, claude].every(isProviderFresh);
 
   stateEl.className = `state${allFresh ? '' : ' error'}`;
   stateEl.innerHTML = allFresh
@@ -172,8 +178,8 @@ function renderProvider(result, provider) {
 
   const tools = renderCardTools(result, provider);
 
-  if (!result || !result.ok || !result.data || (provider === 'claude' && !result.data.ok)) {
-    const message = result?.error?.message || t('fail');
+  if (!result || !result.ok || !result.data) {
+    const message = provider === 'claude' ? claudeErrorMessage(result) : (result?.error?.message || t('fail'));
     return `
       <article class="card ${provider}">
         <div class="card-head">
@@ -181,6 +187,21 @@ function renderProvider(result, provider) {
           ${tools}
         </div>
         <div class="fail-box">${escapeHtml(message)}</div>
+      </article>`;
+  }
+
+  if (provider === 'claude' && getClaudeUsageState(result) === 'unavailable') {
+    const planLabel = normalizeDisplayPlanLabel(result.data.claudePlanLabel);
+    return `
+      <article class="card ${provider}">
+        <div class="card-head">
+          ${renderBrandButton(provider, config)}
+          ${tools}
+        </div>
+        <div class="info-box">
+          ${planLabel ? `<strong>Claude ${escapeHtml(planLabel)}</strong>` : ''}
+          <span>${t('claudeUsageUnavailable')}</span>
+        </div>
       </article>`;
   }
 
@@ -205,6 +226,7 @@ function renderProvider(result, provider) {
 function renderCardTools(result, provider) {
   const updated = `<div class="updated">${formatShortTime(result?.capturedAt || result?.data?.capturedAt)}</div>`;
   if (provider === 'codex') return `<div class="card-tools">${updated}</div>`;
+  if (!hasClaudeNumericUsage(result)) return `<div class="card-tools">${updated}</div>`;
 
   const modeLabel = claudeMode === 'left' ? t('left') : t('used');
   return `
@@ -212,6 +234,36 @@ function renderCardTools(result, provider) {
       <button type="button" class="mode-toggle" data-toggle-claude-mode title="Claude: ${modeLabel}">${modeLabel}</button>
       ${updated}
     </div>`;
+}
+
+function isProviderFresh(result) {
+  if (!result || !result.ok || !result.data) return false;
+  if (result.provider !== 'claude') return Boolean(result.data.ok);
+  return ['available', 'unavailable'].includes(getClaudeUsageState(result));
+}
+
+function getClaudeUsageState(result) {
+  const explicit = result?.data?.claudeUsageState;
+  if (explicit === 'available' || explicit === 'unavailable') return explicit;
+  return result?.data?.ok ? 'available' : 'unavailable';
+}
+
+function hasClaudeNumericUsage(result) {
+  const limits = result?.data?.limits || [];
+  return limits.some((limit) =>
+    (limit.usedPercent != null && Number.isFinite(Number(limit.usedPercent))) ||
+    (limit.remainingPercent != null && Number.isFinite(Number(limit.remainingPercent)))
+  );
+}
+
+function claudeErrorMessage(result) {
+  if (result?.error?.kind === 'auth_required' || result?.error?.status === 401) return t('claudeAuthRequired');
+  return t('claudeUsageError');
+}
+
+function normalizeDisplayPlanLabel(value) {
+  const text = String(value || '').trim();
+  return ['Free', 'Pro', 'Max', 'Team', 'Enterprise'].includes(text) ? text : '';
 }
 
 function renderBrandButton(provider, config) {

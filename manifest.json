@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Deus AI Limits",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Codex and Claude limits with direct API refresh and safe Claude organization setup.",
   "permissions": [
     "storage"

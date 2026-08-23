@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.1
+
+- Distinguish unavailable Claude usage data from an expired Claude session.
+- Show a neutral Claude state instead of a misleading login error when detailed limits are not exposed for the current account.
+- Hide the Claude `left` / `used` toggle when there are no numeric usage limits to display.
+- Show a Claude plan label only when Claude explicitly exposes a recognized Free, Pro, Max, Team, or Enterprise plan signal.
+- Treat usage-endpoint 403/404 responses as unavailable usage rather than proof that the user is signed out.
+- Bump snapshot schema version to 19.
+
 ## 0.18.0
 
 - Detect Codex 5-hour and weekly windows from duration metadata instead of fixed primary/secondary roles.

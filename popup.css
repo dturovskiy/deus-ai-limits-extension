@@ -311,6 +311,26 @@ h1 {
   font-size: 12px;
 }
 
+.info-box {
+  margin: 0 9px 9px;
+  border-radius: 12px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--limit-bg);
+  font-size: 12px;
+}
+
+.info-box strong,
+.info-box span {
+  display: block;
+}
+
+.info-box strong {
+  color: var(--soft);
+  margin-bottom: 3px;
+}
+
 .footer { display: none; }
 
 .empty {
