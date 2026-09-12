@@ -1,5 +1,8 @@
 # Chrome Web Store Checklist
 
+This file tracks store submission only. Unfinished architecture and engineering
+work is tracked separately in `TECHNICAL-CHECKLIST.md`.
+
 ## Ready
 
 - Minimal permissions.
